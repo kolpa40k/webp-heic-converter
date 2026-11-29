@@ -5,8 +5,8 @@ go 1.27.0
 require (
 	fyne.io/fyne/v2 v2.8.3
 	github.com/gen2brain/heic v0.7.2
+	github.com/gen2brain/webp v0.6.4
 	github.com/wierdling/gofiledialog v0.1.5
-	golang.org/x/image v0.48.0
 )
 
 require (
@@ -41,6 +41,7 @@ require (
 	github.com/stretchr/testify v1.11.1 // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/yuin/goldmark v1.8.2 // indirect
+	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.35.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

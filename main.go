@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"os"
 	"path/filepath"
@@ -15,12 +17,12 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/gen2brain/webp"
 	"github.com/wierdling/gofiledialog"
 
 	_ "image/png"
 
 	_ "github.com/gen2brain/heic"
-	_ "golang.org/x/image/webp"
 )
 
 func uriToPath(u fyne.URI) string {
@@ -35,6 +37,29 @@ func uriToPath(u fyne.URI) string {
 		path = strings.ReplaceAll(path, "/", "\\")
 	}
 	return path
+}
+
+func flattenAlpha(img image.Image) image.Image {
+	bounds := img.Bounds()
+	dst := image.NewRGBA(bounds)
+
+	draw.Draw(
+		dst,
+		bounds,
+		image.NewUniform(color.White),
+		image.Point{},
+		draw.Src,
+	)
+
+	draw.Draw(
+		dst,
+		bounds,
+		img,
+		bounds.Min,
+		draw.Over,
+	)
+
+	return dst
 }
 
 func main() {
@@ -109,7 +134,23 @@ func main() {
 		}
 		defer f.Close()
 
-		img, _, err := image.Decode(f)
+		var img image.Image
+
+		if ext == ".webp" {
+			decoded, decodeErr := webp.DecodeAll(f)
+
+			if decodeErr != nil {
+				return fmt.Errorf("ошибка декодирования: %w", decodeErr)
+			}
+
+			if len(decoded.Image) == 0 {
+				return fmt.Errorf("WebP не содержит изображений")
+			}
+
+			img = decoded.Image[0]
+		} else {
+			img, _, err = image.Decode(f)
+		}
 		if err != nil {
 			return fmt.Errorf("ошибка декодирования %s: %v", filepath.Base(path), err)
 		}
@@ -186,7 +227,7 @@ func main() {
 				remainingImgs = append(remainingImgs, img)
 				continue
 			}
-			if err := jpeg.Encode(out, img, &jpeg.Options{Quality: 90}); err != nil {
+			if err := jpeg.Encode(out, flattenAlpha(img), &jpeg.Options{Quality: 90}); err != nil {
 				out.Close()
 				saveErrors = append(saveErrors, fmt.Sprintf("%s: %v", base, err))
 				remainingFiles = append(remainingFiles, loadedFiles[i])
