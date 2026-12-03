@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +16,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/gen2brain/webp"
+	_ "github.com/gen2brain/webp"
 	"github.com/wierdling/gofiledialog"
 
 	_ "image/png"
@@ -125,38 +124,39 @@ func main() {
 
 	loadFile := func(path string) error {
 		ext := strings.ToLower(filepath.Ext(path))
-		if ext != ".webp" && ext != ".heic" {
-			return fmt.Errorf("пропущен неподдерживаемый формат: %s", ext)
+
+		switch ext {
+		case ".webp", ".heic", ".heif",
+			".jpg", ".jpeg", ".jfif", ".png",
+			".bmp", ".gif", ".tif", ".tiff":
+		default:
+			return fmt.Errorf(
+				"неподдерживаемый формат: %s", ext,
+			)
 		}
+
 		f, err := os.Open(path)
 		if err != nil {
 			return err
 		}
-		defer f.Close()
 
-		var img image.Image
+		img, _, decodeErr := image.Decode(f)
+		f.Close()
 
-		if ext == ".webp" {
-			decoded, decodeErr := webp.DecodeAll(f)
+		if decodeErr != nil {
+			img, err = decodeWithMagick(path)
 
-			if decodeErr != nil {
-				return fmt.Errorf("ошибка декодирования: %w", decodeErr)
+			if err != nil {
+				return fmt.Errorf(
+					"не удалось загрузить %s: %w",
+					filepath.Base(path), err,
+				)
 			}
-
-			if len(decoded.Image) == 0 {
-				return fmt.Errorf("WebP не содержит изображений")
-			}
-
-			img = decoded.Image[0]
-		} else {
-			img, _, err = image.Decode(f)
-		}
-		if err != nil {
-			return fmt.Errorf("ошибка декодирования %s: %v", filepath.Base(path), err)
 		}
 
 		loadedFiles = append(loadedFiles, path)
 		decodedImgs = append(decodedImgs, img)
+
 		return nil
 	}
 
@@ -186,7 +186,16 @@ func main() {
 		}, myWindow,
 			gofiledialog.WithTitle("Выберите изображения WebP или HEIC"),
 			gofiledialog.WithFilters(
-				gofiledialog.Filter{Name: "WebP / HEIC", Extensions: []string{".webp", ".heic"}},
+				gofiledialog.Filter{
+					Name: "Изображения",
+					Extensions: []string{
+						".jpg", ".jpeg", ".jfif",
+						".png", ".webp",
+						".heic", ".heif",
+						".bmp", ".gif",
+						".tif", ".tiff",
+					},
+				},
 				gofiledialog.Filter{Name: "Все файлы"},
 			),
 			gofiledialog.WithMultiSelect(true),
@@ -213,6 +222,12 @@ func main() {
 			base := strings.TrimSuffix(filepath.Base(loadedFiles[i]), filepath.Ext(loadedFiles[i]))
 			outPath := filepath.Join(srcDir, base+".jpg")
 
+			ext := strings.ToLower(filepath.Ext(loadedFiles[i]))
+
+			if ext == ".jpg" || ext == ".jpeg" {
+				outPath = filepath.Join(srcDir, base+"_print.jpg")
+			}
+
 			if strings.EqualFold(outPath, loadedFiles[i]) {
 				saveErrors = append(saveErrors, fmt.Sprintf("%s: совпадает с исходником", base))
 				remainingFiles = append(remainingFiles, loadedFiles[i])
@@ -220,21 +235,22 @@ func main() {
 				continue
 			}
 
-			out, err := os.Create(outPath)
-			if err != nil {
-				saveErrors = append(saveErrors, fmt.Sprintf("%s: %v", base, err))
-				remainingFiles = append(remainingFiles, loadedFiles[i])
-				remainingImgs = append(remainingImgs, img)
+			if err := normalizeForPrint(loadedFiles[i], outPath); err != nil {
+				saveErrors = append(
+					saveErrors,
+					fmt.Sprintf("%s: %v", base, err),
+				)
+
+				remainingFiles = append(
+					remainingFiles, loadedFiles[i],
+				)
+
+				remainingImgs = append(
+					remainingImgs, img,
+				)
+
 				continue
 			}
-			if err := jpeg.Encode(out, flattenAlpha(img), &jpeg.Options{Quality: 90}); err != nil {
-				out.Close()
-				saveErrors = append(saveErrors, fmt.Sprintf("%s: %v", base, err))
-				remainingFiles = append(remainingFiles, loadedFiles[i])
-				remainingImgs = append(remainingImgs, img)
-				continue
-			}
-			out.Close()
 			savedCount++
 		}
 
