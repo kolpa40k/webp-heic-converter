@@ -6,33 +6,26 @@ import (
 	"image"
 	_ "image/png"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"strings"
 	"syscall"
 )
 
 func normalizeForPrint(src, dst string) error {
-	magick, err := exec.LookPath("magick")
+	magick, err := portableMagickPath()
 	if err != nil {
-		return fmt.Errorf("ImageMagick не установлен")
+		return fmt.Errorf("portable ImageMagick: %w", err)
 	}
 
-	profile := filepath.Join(
-		os.Getenv("SystemRoot"),
-		"System32",
-		"spool",
-		"drivers",
-		"color",
-		"sRGB Color Space Profile.icm",
-	)
+	profile := filepath.Join(filepath.Dir(magick), "print-srgb.icc")
 
 	if _, err := os.Stat(profile); err != nil {
 		return fmt.Errorf("профиль sRGB не найден: %w", err)
 	}
 
 	// Определяем наличие встроенного цветового профиля.
-	identifyCmd := exec.Command(
+	identifyCmd := portableMagickCommand(
 		magick, "identify",
 		"-format", "%[profiles]",
 		src+"[0]",
@@ -86,7 +79,7 @@ func normalizeForPrint(src, dst string) error {
 
 	args = append(args, "JPEG:"+tmpPath)
 
-	cmd := exec.Command(magick, args...)
+	cmd := portableMagickCommand(magick, args...)
 
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
@@ -112,14 +105,14 @@ func hasICCProfile(profiles string) bool {
 }
 
 func decodeWithMagick(path string) (image.Image, error) {
-	magick, err := exec.LookPath("magick")
+	magick, err := portableMagickPath()
 	if err != nil {
-		return nil, fmt.Errorf("ImageMagick не установлен")
+		return nil, fmt.Errorf("portable ImageMagick: %w", err)
 	}
 
 	var stderr bytes.Buffer
 
-	cmd := exec.Command(
+	cmd := portableMagickCommand(
 		magick,
 		path+"[0]",
 		"-auto-orient",

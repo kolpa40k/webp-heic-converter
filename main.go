@@ -62,6 +62,7 @@ func flattenAlpha(img image.Image) image.Image {
 }
 
 func main() {
+	defer cleanupPortableMagick()
 	myApp := app.New()
 	myWindow := myApp.NewWindow("WebP / HEIC → JPEG Конвертер")
 	myWindow.Resize(fyne.NewSize(750, 550))
